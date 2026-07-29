@@ -17,23 +17,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt -r api/requirements.txt -r worker/requirements.txt
+        run: /opt/homebrew/opt/python@3.12/bin/python3.12 -m pip install --break-system-packages -r requirements-dev.txt -r api/requirements.txt -r worker/requirements.txt
 
       - name: Lint (ruff)
-        run: ruff check api worker
+        run: /opt/homebrew/opt/python@3.12/bin/python3.12 -m ruff check api worker
 
       - name: Test api
         working-directory: api
-        run: python -m pytest tests -v
+        run: /opt/homebrew/opt/python@3.12/bin/python3.12 -m pytest tests -v
 
       - name: Test worker
         working-directory: worker
-        run: python -m pytest tests -v
+        run: /opt/homebrew/opt/python@3.12/bin/python3.12 -m pytest tests -v
 
       - name: Build images
         run: |

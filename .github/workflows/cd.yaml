@@ -11,6 +11,7 @@ env:
   AWS_SECRET_ACCESS_KEY: test
   AWS_DEFAULT_REGION: ap-south-1
   IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+  TF_STATE_PATH: /Users/user/.hotreloads-tf-state/terraform.tfstate
 
 jobs:
   deploy:
@@ -30,7 +31,7 @@ jobs:
 
       - name: terraform init
         working-directory: infra/aws
-        run: terraform init -backend-config="path=/Users/user/.hotreloads-tf-state/terraform.tfstate"
+        run: terraform init -backend-config="path=$TF_STATE_PATH"
 
       - name: Get ECR repository URLs
         working-directory: infra/aws

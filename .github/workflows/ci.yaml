@@ -10,6 +10,7 @@ env:
   AWS_SECRET_ACCESS_KEY: test
   AWS_DEFAULT_REGION: ap-south-1
   IMAGE_TAG: ${{ github.sha }}
+  TF_STATE_PATH: /Users/user/.hotreloads-tf-state/terraform.tfstate
 
 jobs:
   build-and-push:
@@ -53,7 +54,7 @@ jobs:
       - name: Make sure ECR repos exist
         working-directory: infra/aws
         run: |
-          terraform init -backend-config="path=/Users/user/.hotreloads-tf-state/terraform.tfstate"
+          terraform init -backend-config="path=$TF_STATE_PATH"
           terraform apply -auto-approve \
             -target=module.registry \
             -var="db_password=${{ secrets.DB_PASSWORD }}"

@@ -53,7 +53,7 @@ jobs:
       - name: Make sure ECR repos exist
         working-directory: infra/aws
         run: |
-          terraform init
+          terraform init -backend-config="path=/Users/user/.hotreloads-tf-state/terraform.tfstate"
           terraform apply -auto-approve \
             -target=module.registry \
             -var="db_password=${{ secrets.DB_PASSWORD }}"

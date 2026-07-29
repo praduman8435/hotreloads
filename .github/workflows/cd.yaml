@@ -24,6 +24,10 @@ jobs:
       - name: Log in to AWS (Floci)
         run: aws sts get-caller-identity
 
+      - name: terraform init
+        working-directory: infra/aws
+        run: terraform init -backend-config="path=/Users/user/.hotreloads-tf-state/terraform.tfstate"
+
       - name: Get ECR repository URLs
         working-directory: infra/aws
         run: |
@@ -54,10 +58,10 @@ jobs:
 
       - name: Update image tag in k8s manifests
         run: |
-          sed -i "s|pulseops-api:latest|pulseops-api:$IMAGE_TAG|" k8s/api/deployment.yaml
-          sed -i "s|pulseops-worker:latest|pulseops-worker:$IMAGE_TAG|" k8s/worker/deployment.yaml
-          sed -i "s|pulseops-web:latest|pulseops-web:$IMAGE_TAG|" k8s/web/deployment.yaml
-          sed -i -E "s|redis://[0-9.]+:6379/0|redis://$REDIS_HOST:6379/0|" k8s/configmap.yaml
+          sed -i '' "s|pulseops-api:latest|pulseops-api:$IMAGE_TAG|" k8s/api/deployment.yaml
+          sed -i '' "s|pulseops-worker:latest|pulseops-worker:$IMAGE_TAG|" k8s/worker/deployment.yaml
+          sed -i '' "s|pulseops-web:latest|pulseops-web:$IMAGE_TAG|" k8s/web/deployment.yaml
+          sed -i '' -E "s|redis://[0-9.]+:6379/0|redis://$REDIS_HOST:6379/0|" k8s/configmap.yaml
 
       - name: Apply manifests
         run: |

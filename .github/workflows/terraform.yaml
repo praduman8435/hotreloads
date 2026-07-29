@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: terraform init
-        run: terraform init
+        run: terraform init -backend-config="path=/Users/user/.hotreloads-tf-state/terraform.tfstate"
 
       - name: terraform fmt check
         run: terraform fmt -check

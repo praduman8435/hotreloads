@@ -1,0 +1,4 @@
+# Used by CI only (linting, tests, smoke test). Not installed in the Docker images.
+ruff==0.6.9
+pytest==8.3.3
+requests==2.32.3

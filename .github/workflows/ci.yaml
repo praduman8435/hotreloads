@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+
+env:
+  AWS_ENDPOINT_URL: http://localhost:4566
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_DEFAULT_REGION: ap-south-1
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+  build-and-push:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt -r api/requirements.txt -r worker/requirements.txt
+
+      - name: Lint (ruff)
+        run: ruff check api worker
+
+      - name: Test api
+        working-directory: api
+        run: python -m pytest tests -v
+
+      - name: Test worker
+        working-directory: worker
+        run: python -m pytest tests -v
+
+      - name: Build images
+        run: |
+          docker build -t pulseops-api:$IMAGE_TAG ./api
+          docker build -t pulseops-worker:$IMAGE_TAG ./worker
+          docker build -t pulseops-web:$IMAGE_TAG ./web
+
+      - name: Scan images (Trivy)
+        run: |
+          trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 pulseops-api:$IMAGE_TAG
+          trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 pulseops-worker:$IMAGE_TAG
+          trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 pulseops-web:$IMAGE_TAG
+
+      - name: Log in to AWS (Floci)
+        run: aws sts get-caller-identity
+
+      - name: Make sure ECR repos exist
+        working-directory: infra/aws
+        run: |
+          terraform init
+          terraform apply -auto-approve \
+            -target=module.registry \
+            -var="db_password=${{ secrets.DB_PASSWORD }}"
+
+      - name: Get ECR repository URLs
+        working-directory: infra/aws
+        run: |
+          echo "API_REPO=$(terraform output -raw ecr_api_repository_url)" >> "$GITHUB_ENV"
+          echo "WORKER_REPO=$(terraform output -raw ecr_worker_repository_url)" >> "$GITHUB_ENV"
+          echo "WEB_REPO=$(terraform output -raw ecr_web_repository_url)" >> "$GITHUB_ENV"
+
+      - name: Tag and push images to ECR
+        run: |
+          docker tag pulseops-api:$IMAGE_TAG "$API_REPO:$IMAGE_TAG"
+          docker tag pulseops-worker:$IMAGE_TAG "$WORKER_REPO:$IMAGE_TAG"
+          docker tag pulseops-web:$IMAGE_TAG "$WEB_REPO:$IMAGE_TAG"
+
+          docker push "$API_REPO:$IMAGE_TAG"
+          docker push "$WORKER_REPO:$IMAGE_TAG"
+          docker push "$WEB_REPO:$IMAGE_TAG"

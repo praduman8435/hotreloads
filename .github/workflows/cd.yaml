@@ -1,0 +1,89 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+env:
+  AWS_ENDPOINT_URL: http://localhost:4566
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_DEFAULT_REGION: ap-south-1
+  IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Log in to AWS (Floci)
+        run: aws sts get-caller-identity
+
+      - name: Get ECR repository URLs
+        working-directory: infra/aws
+        run: |
+          echo "API_REPO=$(terraform output -raw ecr_api_repository_url)" >> "$GITHUB_ENV"
+          echo "WORKER_REPO=$(terraform output -raw ecr_worker_repository_url)" >> "$GITHUB_ENV"
+          echo "WEB_REPO=$(terraform output -raw ecr_web_repository_url)" >> "$GITHUB_ENV"
+
+      - name: Pull images
+        run: |
+          docker pull "$API_REPO:$IMAGE_TAG"
+          docker pull "$WORKER_REPO:$IMAGE_TAG"
+          docker pull "$WEB_REPO:$IMAGE_TAG"
+
+      - name: Load images into minikube
+        run: |
+          minikube image load "$API_REPO:$IMAGE_TAG"
+          minikube image load "$WORKER_REPO:$IMAGE_TAG"
+          minikube image load "$WEB_REPO:$IMAGE_TAG"
+
+      - name: Find database/redis addresses
+        run: |
+          DB_ID=$(docker ps --filter name=floci-rds- --format "{{.CreatedAt}}\t{{.ID}}" | sort -r | head -1 | cut -f2)
+          REDIS_ID=$(docker ps --filter name=floci-valkey- --format "{{.CreatedAt}}\t{{.ID}}" | sort -r | head -1 | cut -f2)
+          DB_HOST=$(docker inspect "$DB_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+          REDIS_HOST=$(docker inspect "$REDIS_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+          echo "DB_HOST=$DB_HOST" >> "$GITHUB_ENV"
+          echo "REDIS_HOST=$REDIS_HOST" >> "$GITHUB_ENV"
+
+      - name: Update image tag in k8s manifests
+        run: |
+          sed -i "s|pulseops-api:latest|pulseops-api:$IMAGE_TAG|" k8s/api/deployment.yaml
+          sed -i "s|pulseops-worker:latest|pulseops-worker:$IMAGE_TAG|" k8s/worker/deployment.yaml
+          sed -i "s|pulseops-web:latest|pulseops-web:$IMAGE_TAG|" k8s/web/deployment.yaml
+          sed -i -E "s|redis://[0-9.]+:6379/0|redis://$REDIS_HOST:6379/0|" k8s/configmap.yaml
+
+      - name: Apply manifests
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/configmap.yaml
+          kubectl create secret generic pulseops-db -n pulseops \
+            --from-literal=DATABASE_URL="postgresql://${{ secrets.DB_USERNAME }}:${{ secrets.DB_PASSWORD }}@$DB_HOST:5432/pulseops" \
+            --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply -f k8s/api/
+          kubectl apply -f k8s/worker/
+          kubectl apply -f k8s/web/
+          kubectl apply -f k8s/networkpolicy.yaml
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/api -n pulseops --timeout=120s
+          kubectl rollout status deployment/worker -n pulseops --timeout=120s
+          kubectl rollout status deployment/web -n pulseops --timeout=120s
+
+      - name: Run smoke test
+        run: |
+          kubectl port-forward -n pulseops svc/web 8081:8080 &
+          PF_PID=$!
+          sleep 3
+          pip install requests
+          python scripts/smoke_test.py --base-url http://localhost:8081/api
+          EXIT_CODE=$?
+          kill $PF_PID
+          exit $EXIT_CODE

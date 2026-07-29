@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PulseOps</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main>
+    <h1>PulseOps</h1>
+    <p class="subtitle">Submit text, watch it get processed asynchronously.</p>
+
+    <form id="job-form">
+      <textarea id="job-input" placeholder="Type something, e.g. hello platform" required></textarea>
+      <button type="submit">Submit job</button>
+    </form>
+    <p id="form-status"></p>
+
+    <h2>Jobs</h2>
+    <table id="jobs-table">
+      <thead>
+        <tr><th>Job ID</th><th>Status</th><th>Updated</th><th>Result</th></tr>
+      </thead>
+      <tbody id="jobs-body"></tbody>
+    </table>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

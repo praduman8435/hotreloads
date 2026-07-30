@@ -22,10 +22,6 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
       - name: Log in to AWS (Floci)
         run: aws sts get-caller-identity
 
@@ -91,8 +87,8 @@ jobs:
           kubectl port-forward -n pulseops svc/web 8081:8080 &
           PF_PID=$!
           sleep 3
-          pip install requests
-          python scripts/smoke_test.py --base-url http://localhost:8081/api
+          python3.12 -m pip install --break-system-packages requests
+          python3.12 scripts/smoke_test.py --base-url http://localhost:8081/api
           EXIT_CODE=$?
           kill $PF_PID
           exit $EXIT_CODE
